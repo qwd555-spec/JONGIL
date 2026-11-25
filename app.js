@@ -500,7 +500,9 @@ function addPrayerSquats(n) {
 function makeEntry(name, fallbackSets) {
   const last = findLastExercise(name, state.day);
   const isCardio = !!(typeof CARDIO !== 'undefined' && CARDIO[name]);
-  const base = last ? last.sets : fallbackSets && fallbackSets.length ? fallbackSets : [isCardio ? { km: '', min: '' } : DRINKS[name] ? { abv: DRINKS[name].abv, r: 1 } : (name === '스크린골프' || name === '필드골프') ? { h: 18, r: '' } : { w: '', r: '' }];
+  // 지난번 같은 운동은 첫 세트만 불러옴 (나머지는 + 세트로 추가)
+  const firstDone = last && (last.sets.find((st) => num(st.r) > 0 || num(st.km) > 0 || num(st.min) > 0 || num(st.wkcal) > 0) || last.sets[0]);
+  const base = last && firstDone ? [firstDone] : fallbackSets && fallbackSets.length ? fallbackSets : [isCardio ? { km: '', min: '' } : DRINKS[name] ? { abv: DRINKS[name].abv, r: 1 } : (name === '스크린골프' || name === '필드골프') ? { h: 18, r: '' } : { w: '', r: '' }];
   const sets = (name === '스크린골프' || name === '필드골프') ? [{ h: num(base[0] && base[0].h) || 18, r: '' }] : base.map((s) => ({ ...s }));
   const entry = { id: uid(), name, sets };
   if (last && last.bw !== undefined) entry.bw = last.bw;
