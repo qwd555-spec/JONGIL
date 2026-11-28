@@ -136,7 +136,7 @@ window.athlete = (() => {
   /** 클라우드에서 불러온 상태 (더 진행된 쪽 사용) */
   function restore(remote) {
     if (!remote || typeof remote !== 'object') return;
-    if ((remote.turn || 0) > (G.turn || 0) || (!G.track && remote.track)) {
+    if ((remote.turn || 0) > (G.turn || 0) || (!G.track && remote.track) || (num(remote.at) > num(G.at) && (remote.spent || 0) >= (G.spent || 0))) {
       G = { ...blank(), ...remote };
       if (G.track && !TRACKS[G.track]) G = blank();
       try { localStorage.setItem(KEY, JSON.stringify(G)); } catch {}
@@ -317,7 +317,7 @@ window.athlete = (() => {
     const rest = restDays();
     // 3D 무대 (안 되면 2D 그림으로)
     const fallback = () => { $('#ath-3d').hidden = true; $('#ath-figure').hidden = false; $('#ath-figure').innerHTML = drawAthlete({ up: R.up, low: R.low, track: G.track, mood: rest <= 1 ? 'happy' : rest <= 3 ? 'ok' : 'sad', size: 170 }); };
-    let scene3d = { up: R.up, low: R.low, track: G.track, color: T ? T.color : '#3a3a42', stage: T ? G.stage : 0 };
+    let scene3d = { up: R.up, low: R.low, track: G.track, color: T ? T.color : '#3a3a42', stage: T ? G.stage : 0, lk: G.lk || null };
     const team = teamList();
     $('#ath-view').hidden = team.length < 2;
     document.querySelectorAll('#ath-view button').forEach((b) => b.classList.toggle('active', b.dataset.v === view3d));
@@ -345,6 +345,7 @@ window.athlete = (() => {
     $('#ath-stage').textContent = T ? T.stages[G.stage].name : '어떤 선수가 될지 골라주세요';
     $('#ath-hulk').hidden = (Math.min(R.up, 40) + Math.min(R.low, 40)) / 2 < 19;
     $('#ath-vp').innerHTML = `<b>${bal.toLocaleString()}</b> VP <small>선택 1번 = ${COST.toLocaleString()} VP · 볼륨 10kg = 1 VP</small>`;
+    try { renderDeco(); } catch (e) { console.error(e); }
 
     $('#ath-setup').hidden = !!T;
     $('#ath-game').hidden = !T;
@@ -684,16 +685,100 @@ window.athlete = (() => {
     const jailed = (id) => { try { return !!social.jailed(id); } catch { return false; } };
     return Object.keys(members).map((id) => {
       const m = members[id];
-      if (id === myId) { const R = real(); const T = TRACKS[G.track]; return { id, me: true, nick: m.nick, up: R.up, low: R.low, track: G.track, color: T ? T.color : '#3a3a42', sub: T ? T.stages[G.stage].name : '', stage: T ? G.stage : 0, live: live(id), today: dayVolume(todayStr()) > 0, focus: myFocus(), jail: jailed(id), order: G.order || null, power: G.pw || 0, champ: champ(id) }; }
+      if (id === myId) { const R = real(); const T = TRACKS[G.track]; return { id, me: true, nick: m.nick, up: R.up, low: R.low, track: G.track, color: T ? T.color : '#3a3a42', sub: T ? T.stages[G.stage].name : '', stage: T ? G.stage : 0, live: live(id), today: dayVolume(todayStr()) > 0, focus: myFocus(), jail: jailed(id), order: G.order || null, power: G.pw || 0, champ: champ(id), lk: G.lk || null, rm: G.rm || null }; }
       const c = m.char || {}, t = TRACKS[c.t] ? c.t : '';
       let fc = null; try { fc = social.focus(id); } catch {}
-      return { id, today: !!fc, focus: fc ? fc.key : '', stage: t ? num(c.st) : 0, nick: m.nick, up: num((c.s || {}).u), low: num((c.s || {}).l), track: t, color: t ? TRACKS[t].color : '#3a3a42', sub: t ? TRACKS[t].stages[Math.min(num(c.st), TRACKS[t].stages.length - 1)].name : '', live: live(id), jail: jailed(id), order: typeof c.o === 'string' ? c.o : null, power: num(c.pw), champ: champ(id) };
+      return { id, today: !!fc, focus: fc ? fc.key : '', stage: t ? num(c.st) : 0, nick: m.nick, up: num((c.s || {}).u), low: num((c.s || {}).l), track: t, color: t ? TRACKS[t].color : '#3a3a42', sub: t ? TRACKS[t].stages[Math.min(num(c.st), TRACKS[t].stages.length - 1)].name : '', live: live(id), jail: jailed(id), order: typeof c.o === 'string' ? c.o : null, power: num(c.pw), champ: champ(id), lk: cleanLook(c.lk), rm: cleanRoom(c.rm) };
     }).slice(0, 12);
   }
   document.querySelectorAll('#ath-view button').forEach((b) => b.addEventListener('click', () => { view3d = b.dataset.v; render(); }));
 
+
+  /* ================= 🎨 캐릭터 꾸미기 · 🛍️ VP 상점 · 🏠 방 꾸미기 ================= */
+  var ROOM_SLOTS = ['L', 'R', 'rug', 'wall', 'pet', 'wp', 'fl'];
+  function cleanLook(lk) {
+    if (!lk || typeof lk !== 'object') return null;
+    const n = (v, max) => (Number.isInteger(v) && v >= 0 && v < max ? v : 0);
+    const o = { s: n(lk.s ?? 1, LOOK.skin.length), h: n(lk.h, LOOK.hair.length), st: n(lk.st, LOOK.style.length), e: n(lk.e, LOOK.eyes.length) };
+    if (LOOK.shirt.includes(lk.c) && lk.c) o.c = lk.c;
+    if (SHOP_BY_ID[lk.hat] && SHOP_BY_ID[lk.hat].slot === 'hat') o.hat = lk.hat;
+    if (SHOP_BY_ID[lk.face] && SHOP_BY_ID[lk.face].slot === 'face') o.face = lk.face;
+    return o;
+  }
+  function cleanRoom(rm) {
+    if (!rm || typeof rm !== 'object') return null;
+    const o = {};
+    for (const k of ROOM_SLOTS) { const it = SHOP_BY_ID[rm[k]]; if (it && (it.slot === k || (it.slot === 'floor' && (k === 'L' || k === 'R')))) o[k] = rm[k]; }
+    return Object.keys(o).length ? o : null;
+  }
+  var decoTab = 'look', shopCat = 'floor';
+  const myLook = () => ({ s: 1, h: 0, st: 0, e: 0, ...(G.lk || {}) });
+  const owns = (id) => (G.own || []).includes(id);
+  function setLook(k, v) { const lk = myLook(); if (v === null || v === '') delete lk[k]; else lk[k] = v; G.lk = cleanLook(lk); persist(); try { social.publish(); } catch {} render(); }
+  function setRoom(k, v) { const rm = { ...(G.rm || {}) }; if (!v) delete rm[k]; else rm[k] = v; G.rm = cleanRoom(rm) || {}; persist(); try { social.publish(); } catch {} render(); }
+  function equipped(it) {
+    const lk = G.lk || {}, rm = G.rm || {};
+    if (it.slot === 'hat' || it.slot === 'face') return lk[it.slot] === it.id;
+    if (it.slot === 'floor') return rm.L === it.id ? 'L' : rm.R === it.id ? 'R' : false;
+    return rm[it.slot] === it.id;
+  }
+  async function buy(it) {
+    const bal = balance(real());
+    if (bal < it.price) { toast(`VP가 부족해요 · 볼륨 ${((it.price - bal) / VP_PER_KG).toLocaleString()}kg 더 하면 살 수 있어요`); return; }
+    if (!(await askConfirm(`${it.icon} ${it.name}\n${it.price.toLocaleString()} VP로 살까요?`, { okText: '구매' }))) return;
+    G.spent = (G.spent || 0) + it.price;
+    G.own = [...new Set([...(G.own || []), it.id])];
+    persist();
+    toast(`🛍️ ${it.name} 구매 완료! 바로 놓았어요`);
+    if (it.slot === 'hat' || it.slot === 'face') setLook(it.slot, it.id);
+    else if (it.slot === 'floor') setRoom((G.rm || {}).L ? ((G.rm || {}).R ? 'L' : 'R') : 'L', it.id);
+    else setRoom(it.slot, it.id);
+  }
+  function renderDeco() {
+    const box = $('#deco-body'); if (!box) return;
+    document.querySelectorAll('#deco-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.t === decoTab));
+    const bal = balance(real());
+    $('#deco-vp').textContent = `${bal.toLocaleString()} VP`;
+    if (decoTab === 'look') {
+      const lk = myLook();
+      const row = (title, k, list, fmt) => `<div class="deco-row"><small>${title}</small><div class="deco-sw">${list.map((v, i) => fmt(v, i, (k === 'c' ? (lk.c || '') === v : lk[k] === i))).join('')}</div></div>`;
+      const ownH = SHOP.filter((x) => (x.slot === 'hat' || x.slot === 'face') && owns(x.id));
+      box.innerHTML = row('피부', 's', LOOK.skin, (c, i, on) => `<button type="button" class="sw ${on ? 'on' : ''}" data-k="s" data-v="${i}" style="background:${c}" aria-label="피부 ${i + 1}"></button>`)
+        + row('머리 색', 'h', LOOK.hair, (c, i, on) => `<button type="button" class="sw ${on ? 'on' : ''}" data-k="h" data-v="${i}" style="background:${c}" aria-label="${LOOK.hairName[i]}"></button>`)
+        + row('머리 스타일', 'st', LOOK.style, (n, i, on) => `<button type="button" class="chip ${on ? 'active' : ''}" data-k="st" data-v="${i}">${n}</button>`)
+        + row('눈', 'e', LOOK.eyes, (n, i, on) => `<button type="button" class="chip ${on ? 'active' : ''}" data-k="e" data-v="${i}">${n}</button>`)
+        + row('옷 색', 'c', LOOK.shirt, (c, i, on) => `<button type="button" class="sw ${on ? 'on' : ''} ${c ? '' : 'auto'}" data-k="c" data-v="${c}" style="${c ? `background:${c}` : ''}" aria-label="${c || '종목 색'}">${c ? '' : '종목'}</button>`)
+        + `<div class="deco-row"><small>모자 · 얼굴 소품 <em>상점에서 구매</em></small><div class="deco-sw">${ownH.length ? ownH.map((x) => `<button type="button" class="chip ${equipped(x) ? 'active' : ''}" data-acc="${x.id}">${x.icon} ${x.name}</button>`).join('') : '<span class="deco-none">아직 없어요 · 상점 → 모자/얼굴</span>'}</div></div>`;
+      box.querySelectorAll('[data-k]').forEach((b) => b.addEventListener('click', () => setLook(b.dataset.k, b.dataset.k === 'c' ? b.dataset.v : +b.dataset.v)));
+      box.querySelectorAll('[data-acc]').forEach((b) => b.addEventListener('click', () => { const it = SHOP_BY_ID[b.dataset.acc]; setLook(it.slot, equipped(it) ? null : it.id); }));
+      return;
+    }
+    const items = SHOP.filter((x) => x.slot === shopCat);
+    box.innerHTML = `<div class="deco-cats">${SHOP_SLOTS.map((c) => `<button type="button" class="chip ${c.k === shopCat ? 'active' : ''}" data-cat="${c.k}">${c.name}</button>`).join('')}</div>
+      <div class="shop-grid">${items.map((it) => {
+        const own = owns(it.id), eq = equipped(it);
+        const acts = !own ? `<button type="button" class="shop-buy ${bal < it.price ? 'poor' : ''}" data-buy="${it.id}">${it.price.toLocaleString()} VP</button>`
+          : it.slot === 'floor' ? `<div class="shop-lr"><button type="button" class="${eq === 'L' ? 'on' : ''}" data-put="${it.id}" data-at="L">왼쪽</button><button type="button" class="${eq === 'R' ? 'on' : ''}" data-put="${it.id}" data-at="R">오른쪽</button></div>`
+          : `<button type="button" class="shop-eq ${eq ? 'on' : ''}" data-put="${it.id}">${eq ? '✓ 사용 중' : (it.slot === 'hat' || it.slot === 'face') ? '착용' : '놓기'}</button>`;
+        return `<div class="shop-item ${own ? 'own' : ''}"><span class="shop-ic">${it.icon}</span><b>${it.name}</b>${acts}</div>`;
+      }).join('')}</div>
+      <p class="hint">산 소품은 산스장 내 짐(🏠 내 방)에 놓이고 친구들 화면에도 보여요. 사용 중인 걸 다시 누르면 치워요.</p>`;
+    box.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { shopCat = b.dataset.cat; renderDeco(); }));
+    box.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => buy(SHOP_BY_ID[b.dataset.buy])));
+    box.querySelectorAll('[data-put]').forEach((b) => b.addEventListener('click', () => {
+      const it = SHOP_BY_ID[b.dataset.put], eq = equipped(it);
+      if (it.slot === 'hat' || it.slot === 'face') { setLook(it.slot, eq ? null : it.id); return; }
+      if (it.slot === 'floor') { const at = b.dataset.at; if (eq === at) setRoom(at, null); else { const rm = { ...(G.rm || {}) }; if (eq) delete rm[eq]; rm[at] = it.id; G.rm = cleanRoom(rm) || {}; persist(); try { social.publish(); } catch {} render(); } return; }
+      setRoom(it.slot, eq ? null : it.id);
+    }));
+  }
+  document.querySelectorAll('#deco-tabs button').forEach((b) => b.addEventListener('click', () => { decoTab = b.dataset.t; renderDeco(); }));
+  $('#deco-room').addEventListener('click', () => {
+    view3d = 'team'; render();
+    setTimeout(() => { try { openRoom(social.id()); $('#ath-3d').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch {} }, 700);
+  });
   /** 친구들에게 보일 내 선수 요약 */
-  function summary() { const R = real(); const o = { t: G.track, st: G.stage, s: { u: R.up, l: R.low } }; if (G.order) o.o = G.order; if (G.pw > Date.now()) o.pw = G.pw; return o; }
+  function summary() { const R = real(); const o = { t: G.track, st: G.stage, s: { u: R.up, l: R.low } }; if (G.order) o.o = G.order; if (G.pw > Date.now()) o.pw = G.pw; if (G.lk) o.lk = G.lk; if (G.rm && Object.keys(G.rm).length) o.rm = G.rm; return o; }
   const state = () => G;
 
   return { render, summary, state, restore, draw: drawAthlete, goMemo, memosChanged: () => { pushMemos(); renderMemoSheet(); if (roomId) roomLabel(roomId); if (!$('#pray-sheet').hidden) renderPray(); } };

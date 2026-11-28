@@ -174,15 +174,17 @@ window.stage3d = (() => {
   }
 
   /* ---- 선수 만들기 (근육량 = 진짜 운동 레벨) ---- */
-  function makeFigure({ up = 0, low = 0, color = '#3a3a42', track = '', stage = 0, jail = false }) {
+  function makeFigure({ up = 0, low = 0, color = '#3a3a42', track = '', stage = 0, jail = false, lk = null }) {
+    const L0 = lk || {}, LK = typeof LOOK !== 'undefined' ? LOOK : null;
+    if (!jail && L0.c) color = L0.c;   // 🎨 내가 고른 옷 색
     if (jail) color = '#ff7a1a';   // 🔒 죄수복
     const mats = {};
     const U = Math.min(up, 40) / 40, L = Math.min(low, 40) / 40;
     const hulk = Math.max(0, Math.min(1, ((up + low) / 2 - 16) / 14));
-    mats.skin = new THREE.MeshStandardMaterial({ color: mix('#e9b994', '#5fb840', hulk), roughness: 0.55, metalness: 0.05 });
+    mats.skin = new THREE.MeshStandardMaterial({ color: mix(LK ? LK.skin[L0.s ?? 1] || '#e9b994' : '#e9b994', '#5fb840', hulk), roughness: 0.55, metalness: 0.05 });
     mats.shirt = new THREE.MeshStandardMaterial({ color: hex(color), roughness: 0.7 });
     mats.shorts = new THREE.MeshStandardMaterial({ color: jail ? 0xff7a1a : 0x1d1d24, roughness: 0.8 });
-    mats.hair = new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: 0.9 });
+    mats.hair = new THREE.MeshStandardMaterial({ color: hex(LK ? LK.hair[L0.h || 0] || '#1c140e' : '#1c140e'), roughness: 0.9 });
     mats.shoe = new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 });
     const f = new THREE.Group();
     const S = (r, m, x, y, z, sx = 1, sy = 1, sz = 1, par = f) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; par.add(o); return o; };
@@ -224,9 +226,33 @@ window.stage3d = (() => {
     // 목 · 머리 (머리는 그대로 → 커질수록 웃긴 비율)
     C(0.07 + U * 0.07, 0.09 + U * 0.09, 0.16, mats.skin, 0, chestY + 0.2, 0);
     S(0.17, mats.skin, 0, chestY + 0.42, 0, 1, 1.1, 1);
-    S(0.175, mats.hair, 0, chestY + 0.5, -0.02, 1.02, 0.7, 1.02);
-    const eyeM = new THREE.MeshBasicMaterial({ color: 0x111111 });
-    [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), eyeM); e.position.set(s * 0.06, chestY + 0.44, 0.16); f.add(e); });
+    // 💇 머리 스타일
+    const hs = L0.st || 0, HY = chestY + 0.5;
+    if (hs === 0) S(0.175, mats.hair, 0, HY, -0.02, 1.02, 0.7, 1.02);
+    if (hs === 1) S(0.172, mats.hair, 0, HY + 0.02, -0.01, 1.0, 0.5, 1.0);
+    if (hs === 2) { S(0.178, mats.hair, 0, HY, -0.02, 1.04, 0.72, 1.04); const back = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.42, 18, 1, true, Math.PI * 0.55, Math.PI * 0.9), mats.hair); back.material.side = THREE.DoubleSide; back.position.set(0, HY - 0.2, -0.03); f.add(back); }
+    if (hs === 4) { const mh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.34), mats.hair); mh.position.set(0, HY + 0.1, -0.02); f.add(mh); }
+    if (hs === 5) for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; S(0.07, mats.hair, Math.cos(a) * 0.12, HY + 0.05 + Math.sin(k) * 0.02, Math.sin(a) * 0.12 - 0.02); }
+    // 👀 눈
+    const eyeM = new THREE.MeshBasicMaterial({ color: 0x111111 }), ey = L0.e || 0;
+    [-1, 1].forEach((s) => {
+      if (ey === 1) { const w = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })); w.position.set(s * 0.062, chestY + 0.445, 0.15); f.add(w); const e = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), eyeM); e.position.set(s * 0.062, chestY + 0.445, 0.178); f.add(e); return; }
+      if (ey === 2) { const e = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI), eyeM); e.position.set(s * 0.06, chestY + 0.44, 0.163); f.add(e); return; }
+      if (ey === 3) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.008, 0.01), eyeM); e.position.set(s * 0.06, chestY + 0.44, 0.165); f.add(e); return; }
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), eyeM); e.position.set(s * 0.06, chestY + 0.44, 0.16); f.add(e);
+    });
+    // 🧢 모자 · 🕶️ 얼굴 소품 (상점에서 산 것)
+    const acc = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+    const hat = L0.hat;
+    if (hat === 'cap') { S(0.182, acc(0xe11d48), 0, HY + 0.02, -0.01, 1.03, 0.62, 1.03); const br = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.015, 20, 1, false, -Math.PI / 2, Math.PI), acc(0xe11d48)); br.position.set(0, HY - 0.03, 0.15); f.add(br); }
+    if (hat === 'beanie') { S(0.185, acc(0x2563eb), 0, HY + 0.03, -0.01, 1.04, 0.8, 1.04); S(0.05, acc(0xffffff), 0, HY + 0.18, -0.01); }
+    if (hat === 'straw') { const br = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.02, 28), acc(0xe8c872)); br.position.set(0, HY + 0.02, 0); f.add(br); C(0.15, 0.17, 0.12, acc(0xe8c872), 0, HY + 0.08, 0); C(0.172, 0.172, 0.03, acc(0xd94848), 0, HY + 0.05, 0); }
+    if (hat === 'party') { const cn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.3, 18), acc(0xf472b6)); cn.position.set(0.03, HY + 0.2, 0); cn.rotation.z = -0.15; f.add(cn); S(0.03, acc(0xfde047), 0.06, HY + 0.36, 0); }
+    if (hat === 'phones') { const band = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 24, Math.PI), acc(0x111111, { metalness: 0.5 })); band.position.set(0, HY - 0.06, 0); f.add(band); [-1, 1].forEach((s) => S(0.06, acc(0x7c3aed), s * 0.19, HY - 0.07, 0, 0.6, 1, 1)); }
+    const face = L0.face, FY = chestY + 0.445;
+    if (face === 'shades') { [-1, 1].forEach((s) => { const g = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.02), acc(0x0b0b0f, { metalness: 0.6, roughness: 0.2 })); g.position.set(s * 0.062, FY, 0.172); f.add(g); }); const br = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), acc(0x0b0b0f)); br.position.set(0, FY + 0.01, 0.175); f.add(br); }
+    if (face === 'glasses') [-1, 1].forEach((s) => { const g = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.006, 6, 18), acc(0x3b2a1a)); g.position.set(s * 0.062, FY, 0.172); f.add(g); });
+    if (face === 'stache') { const m2 = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.014, 8, 16, Math.PI), mats.hair); m2.position.set(0, chestY + 0.385, 0.162); m2.rotation.z = Math.PI; f.add(m2); }
     // 종목 소품
     if (track === 'soccer') { const b = S(0.12, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }), 0.42, 0.26, 0.3); b.userData.spin = true; }
     if (track === 'baseball') { C(0.025, 0.04, 0.8, new THREE.MeshStandardMaterial({ color: 0xb07a3b, roughness: 0.6 }), sh + 0.3, chestY - 0.4, 0.1, -0.5); S(0.19, mats.shirt, 0, chestY + 0.5, 0.02, 1.05, 0.55, 1.1); }
@@ -783,6 +809,74 @@ window.stage3d = (() => {
     b.tex.needsUpdate = true;
   }
 
+
+  /* 🏠 방 꾸미기 — 상점에서 산 소품을 내 짐에 배치 (rm: {L, R, rug, wall, pet, wp, fl}) */
+  function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; }
+  function decorateRoom(g, rm, M, BX) {
+    const add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; };
+    const mesh = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = true; o.receiveShadow = true; return o; };
+    const Mb = (c) => new THREE.MeshBasicMaterial({ color: c, toneMapped: false });
+    const item = (id) => (typeof SHOP_BY_ID !== 'undefined' ? SHOP_BY_ID[id] : null);
+    // 벽지 · 바닥재
+    const fl = item(rm.fl);
+    if (fl) {
+      const mat = rm.fl === 'fl_tile' ? new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w) => { for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { x.fillStyle = (i + j) % 2 ? '#2b2b33' : '#f2f2f6'; x.fillRect(i * 32, j * 32, 32, 32); } }), roughness: 0.6 })
+        : rm.fl === 'fl_wood' ? new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x) => { for (let i = 0; i < 8; i++) { x.fillStyle = ['#b98552', '#a8754a', '#c29060'][i % 3]; x.fillRect(0, i * 32, 256, 31); x.fillStyle = 'rgba(0,0,0,.15)'; x.fillRect(0, i * 32 + 31, 256, 1); } }), roughness: 0.8 })
+        : M(fl.color, 0.95);
+      BX(3.36, 0.012, 2.76, mat, 0, 0.088, 0, g);
+    }
+    // 러그
+    if (rm.rug === 'rug_round') { const r = add(mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.015, 40), M(0xf08a3c, 0.95)), 0, 0.1, 0.35); const r2 = add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.016, 40), M(0xffd8a8, 0.95)), 0, 0.101, 0.35); r.castShadow = r2.castShadow = false; }
+    if (rm.rug === 'rug_check' || rm.rug === 'rug_rainbow') {
+      const tex = canvasTex(256, 160, (x, w, h) => {
+        if (rm.rug === 'rug_check') { for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) { x.fillStyle = (i + j) % 2 ? '#c2410c' : '#fde7c7'; x.fillRect(i * 32, j * 32, 32, 32); } }
+        else ['#ef4444', '#f59e0b', '#facc15', '#22c55e', '#0ea5e9', '#6366f1', '#a855f7'].forEach((c, i) => { x.fillStyle = c; x.fillRect(0, (i * h) / 7, w, h / 7 + 1); });
+      });
+      BX(2.0, 0.015, 1.3, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }), 0, 0.1, 0.35, g);
+    }
+    // 바닥 소품 (왼쪽 · 오른쪽)
+    const floorItem = (id) => {
+      const o = new THREE.Group();
+      if (id === 'plant') { const pot = mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.28, 18), M(0xb45f3c, 0.8)); pot.position.y = 0.14; o.add(pot); for (let k = 0; k < 7; k++) { const lf = mesh(new THREE.SphereGeometry(0.16, 12, 8), M(k % 2 ? 0x2f8f46 : 0x3fae5a, 0.7)); const a = (k / 7) * Math.PI * 2; lf.position.set(Math.cos(a) * 0.14, 0.45 + (k % 3) * 0.12, Math.sin(a) * 0.14); lf.scale.set(1, 0.45, 0.7); lf.rotation.z = Math.cos(a) * 0.6; o.add(lf); } }
+      if (id === 'lamp') { const b = mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.04, 18), M(0x222222, 0.4, 0.6)); b.position.y = 0.02; o.add(b); const pl = mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.3, 8), M(0x222222, 0.4, 0.6)); pl.position.y = 0.67; o.add(pl); const sh = mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.24, 20, 1, true), new THREE.MeshStandardMaterial({ color: 0xfff1c7, emissive: 0xffd27a, emissiveIntensity: 0.9, side: THREE.DoubleSide })); sh.position.y = 1.35; o.add(sh); }
+      if (id === 'beanbag') { const bb = mesh(new THREE.SphereGeometry(0.34, 20, 14), M(0x8b5cf6, 0.9)); bb.scale.set(1, 0.62, 1); bb.position.y = 0.2; o.add(bb); }
+      if (id === 'bag') { const st = mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.08, 18), M(0x111111, 0.5)); st.position.y = 0.04; o.add(st); const bg = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.95, 20), M(0xdc2626, 0.5, 0.1)); bg.position.y = 0.6; o.add(bg); [0.2, 0.98].forEach((y) => { const r = mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.05, 20), M(0x111111, 0.5)); r.position.y = y + 0.1; o.add(r); }); }
+      if (id === 'fridge') { const fr = mesh(new THREE.BoxGeometry(0.46, 0.95, 0.42), M(0xf4f4f6, 0.35, 0.3)); fr.position.y = 0.48; o.add(fr); const ln = mesh(new THREE.BoxGeometry(0.46, 0.01, 0.01), M(0x999999)); ln.position.set(0, 0.62, 0.215); o.add(ln); const lb = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.12), new THREE.MeshBasicMaterial({ map: canvasTex(200, 80, (x) => { x.fillStyle = '#16a34a'; x.fillRect(0, 0, 200, 80); x.fillStyle = '#fff'; x.font = '900 30px sans-serif'; x.textAlign = 'center'; x.fillText('PROTEIN', 100, 52); }), toneMapped: false })); lb.position.set(0, 0.8, 0.212); o.add(lb); }
+      if (id === 'tree') { [[0.36, 0.5, 0.45], [0.28, 0.42, 0.78], [0.19, 0.34, 1.05]].forEach(([r, h, y]) => { const c = mesh(new THREE.ConeGeometry(r, h, 18), M(0x1f7a3a, 0.8)); c.position.y = y; o.add(c); }); const tr = mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.25, 8), M(0x6b4a2b)); tr.position.y = 0.12; o.add(tr); const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.08), Mb(0xffd54a)); star.position.y = 1.27; o.add(star); for (let k = 0; k < 10; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), Mb([0xff3b5c, 0x3fa9ff, 0xffd54a][k % 3])); const a = k * 2.4, y = 0.4 + (k / 10) * 0.7, r = 0.3 - (k / 10) * 0.2; b.position.set(Math.cos(a) * r, y, Math.sin(a) * r); o.add(b); } boothFx.push((s) => { star.rotation.y = s * 2; }); }
+      if (id === 'arcade') { const cb = mesh(new THREE.BoxGeometry(0.5, 1.15, 0.45), M(0x1e1b4b, 0.5, 0.2)); cb.position.y = 0.58; o.add(cb); const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.3), new THREE.MeshBasicMaterial({ color: 0x22d3ee, toneMapped: false })); scr.position.set(0, 0.85, 0.228); o.add(scr); const pn = mesh(new THREE.BoxGeometry(0.5, 0.05, 0.2), M(0x111111)); pn.position.set(0, 0.6, 0.3); pn.rotation.x = -0.4; o.add(pn); [-0.1, 0.1].forEach((x, i) => { const bt = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), Mb(i ? 0xff3b5c : 0xfacc15)); bt.position.set(x, 0.64, 0.34); o.add(bt); }); boothFx.push((s) => { scr.material.color.setHSL((s * 0.15) % 1, 0.8, 0.55); }); }
+      if (id === 'statue') { const pd = mesh(new THREE.BoxGeometry(0.42, 0.5, 0.42), M(0xf2f2f2, 0.3, 0.1)); pd.position.y = 0.25; o.add(pd); const gold = new THREE.MeshStandardMaterial({ color: 0xf5c542, metalness: 1, roughness: 0.22, emissive: 0xf5c542, emissiveIntensity: 0.15 }); const db = new THREE.Group(); db.position.y = 0.78; o.add(db); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 10), gold); bar.rotation.z = Math.PI / 2; db.add(bar); [-0.22, 0.22].forEach((x) => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.07, 20), gold); pl.rotation.z = Math.PI / 2; pl.position.x = x; db.add(pl); }); boothFx.push((s) => { db.rotation.y = s * 0.8; db.position.y = 0.78 + Math.sin(s * 2) * 0.03; }); }
+      return o;
+    };
+    if (rm.L && item(rm.L)) add(floorItem(rm.L), -1.32, 0.09, 0.15);
+    if (rm.R && item(rm.R)) add(floorItem(rm.R), 1.28, 0.09, 0.85);
+    // 벽 장식 (오른쪽 벽, 덤벨랙 위)
+    if (rm.wall === 'poster') add(new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.75), new THREE.MeshBasicMaterial({ map: canvasTex(220, 300, (x) => { const gr = x.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, '#f43f5e'); gr.addColorStop(1, '#7c3aed'); x.fillStyle = gr; x.fillRect(0, 0, 220, 300); x.font = '120px sans-serif'; x.textAlign = 'center'; x.fillText('💪', 110, 160); x.fillStyle = '#fff'; x.font = '900 34px sans-serif'; x.fillText('VOLUMER', 110, 250); }) })), 1.12, 1.45, -1.245);
+    if (rm.wall === 'clock') { const ck = add(mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.05, 32), M(0xffffff, 0.4)), 1.12, 1.5, -1.23); ck.rotation.x = Math.PI / 2; const rim = add(new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.025, 8, 32), M(0x222222, 0.4, 0.5)), 1.12, 1.5, -1.2); const hands = [0.16, 0.22].map((l, i) => { const h = new THREE.Mesh(new THREE.BoxGeometry(0.018, l, 0.01), Mb(i ? 0xdc2626 : 0x111111)); h.geometry.translate(0, l / 2, 0); h.position.set(1.12, 1.5, -1.2); g.add(h); return h; }); boothFx.push((s) => { hands[1].rotation.z = -s * 1.2; hands[0].rotation.z = -s * 0.1; }); rim.castShadow = false; }
+    if (rm.wall === 'neon') { const nt = canvasTex(320, 220, (x) => { x.textAlign = 'center'; x.font = '900 52px sans-serif'; x.shadowColor = '#ff4fd8'; x.shadowBlur = 22; x.fillStyle = '#ffd1f4'; x.fillText('NO PAIN', 160, 90); x.shadowColor = '#4fd8ff'; x.fillStyle = '#d1f6ff'; x.fillText('NO GAIN', 160, 165); }); const nm = add(new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.58), new THREE.MeshBasicMaterial({ map: nt, transparent: true, toneMapped: false })), 1.1, 1.5, -1.24); boothFx.push((s) => { nm.material.opacity = 0.85 + Math.sin(s * 4) * 0.1 + (Math.sin(s * 19) > 0.98 ? -0.4 : 0); }); }
+    if (rm.wall === 'tv') { add(mesh(new THREE.BoxGeometry(0.85, 0.52, 0.05), M(0x0b0b0f, 0.3, 0.5)), 1.1, 1.5, -1.23); const sc = add(new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.45), new THREE.MeshBasicMaterial({ map: canvasTex(320, 180, (x) => { const gr = x.createLinearGradient(0, 0, 320, 180); gr.addColorStop(0, '#0ea5e9'); gr.addColorStop(1, '#22c55e'); x.fillStyle = gr; x.fillRect(0, 0, 320, 180); x.fillStyle = '#fff'; x.font = '900 34px sans-serif'; x.textAlign = 'center'; x.fillText('🏋️ LIVE', 160, 100); }), toneMapped: false })), 1.1, 1.5, -1.203); boothFx.push((s) => { sc.material.color.setScalar(0.85 + Math.sin(s * 3) * 0.15); }); }
+    // 펫 (꼬리 흔들흔들)
+    if (rm.pet) {
+      const pg = new THREE.Group(); add(pg, 0.55, 0.09, 1.0); pg.rotation.y = -0.4;
+      const P = (geo, c, x, y, z, sx = 1, sy = 1, sz = 1) => { const o = mesh(geo, M(c, 0.7)); o.position.set(x, y, z); o.scale.set(sx, sy, sz); pg.add(o); return o; };
+      const eye = (x, y, z) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), Mb(0x111111)); e.position.set(x, y, z); pg.add(e); };
+      let tail = null;
+      if (rm.pet === 'duck') { P(new THREE.SphereGeometry(0.16, 16, 12), 0xffd21f, 0, 0.14, 0, 1.2, 0.85, 1); P(new THREE.SphereGeometry(0.1, 14, 10), 0xffd21f, 0, 0.3, 0.1); P(new THREE.ConeGeometry(0.04, 0.09, 10), 0xff8a00, 0, 0.29, 0.21).rotation.x = Math.PI / 2; eye(-0.045, 0.33, 0.18); eye(0.045, 0.33, 0.18); tail = P(new THREE.ConeGeometry(0.05, 0.1, 8), 0xffd21f, 0, 0.2, -0.18); tail.rotation.x = -1.1; }
+      if (rm.pet === 'cat' || rm.pet === 'dog') {
+        const c = rm.pet === 'cat' ? 0x9ca3af : 0xb7793f, c2 = rm.pet === 'cat' ? 0x6b7280 : 0x7c4a22;
+        P(new THREE.SphereGeometry(0.16, 16, 12), c, 0, 0.18, 0, 0.9, 0.85, 1.4);
+        P(new THREE.SphereGeometry(0.12, 16, 12), c, 0, 0.33, 0.2);
+        [-1, 1].forEach((sd) => {
+          if (rm.pet === 'cat') P(new THREE.ConeGeometry(0.04, 0.08, 8), c2, sd * 0.06, 0.45, 0.2);
+          else { const ear = P(new THREE.SphereGeometry(0.05, 10, 8), c2, sd * 0.11, 0.36, 0.18, 0.6, 1.3, 0.6); ear.rotation.z = sd * 0.4; }
+          [0.12, -0.12].forEach((z) => P(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 8), c, sd * 0.07, 0.06, z));
+          eye(sd * 0.045, 0.35, 0.31);
+        });
+        P(new THREE.SphereGeometry(0.025, 8, 6), 0x222222, 0, 0.32, 0.32);
+        tail = P(new THREE.CylinderGeometry(0.02, 0.025, 0.2, 8), c2, 0, 0.3, -0.24); tail.rotation.x = -0.7;
+      }
+      boothFx.push((s) => { pg.position.y = 0.09 + Math.abs(Math.sin(s * 2.2)) * 0.03; if (tail) tail.rotation.z = Math.sin(s * 8) * 0.5; });
+    }
+  }
   /* 👑 지난주 챔피언 짐 꾸미기 — 1위 황금 · 2위 은 · 3위 동 + 부문 왕 깃발 */
   let boothFx = [];
   function glowText(lines, w, h, color, bg) {
@@ -901,7 +995,8 @@ window.stage3d = (() => {
       const col = new THREE.Color(m.color || '#3a3a42');
       // 바닥 (내 색) + 벽 + 기둥
       BX(3.4, 0.08, 2.8, M(col.clone().lerp(new THREE.Color('#222'), 0.35), 0.9), 0, 0.04, 0, g);
-      BX(3.4, 2.4, 0.14, M(0xf1ece2, 0.95), 0, 1.2, -1.33, g);
+      const wpIt = m.rm && typeof SHOP_BY_ID !== 'undefined' ? SHOP_BY_ID[m.rm.wp] : null;   // 🎨 벽지
+      BX(3.4, 2.4, 0.14, M(wpIt && wpIt.color ? wpIt.color : 0xf1ece2, 0.95), 0, 1.2, -1.33, g);
       [-1.7, 1.7].forEach((x) => BX(0.14, 2.6, 0.14, dark, x, 1.3, -1.33, g));
       BX(3.6, 0.16, 0.2, M(col, 0.6), 0, 2.5, -1.3, g);
       // 메모판 (코르크)
@@ -924,6 +1019,7 @@ window.stage3d = (() => {
       BX(0.5, 0.06, 1.0, dark, 1.25, 0.6, -0.7, g); BX(0.5, 0.06, 1.0, dark, 1.25, 0.32, -0.7, g); BX(0.08, 0.62, 0.9, dark, 1.25, 0.31, -0.7, g);
       for (let k = 0; k < 3; k++) { const d = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 8), steel); d.rotation.x = Math.PI / 2; d.position.set(1.25, 0.67, -1.0 + k * 0.3); d.rotation.set(0, 0, Math.PI / 2); g.add(d); [-0.12, 0.12].forEach((o) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 10), dark); p.rotation.z = Math.PI / 2; p.position.set(1.25 + o, 0.67, -1.0 + k * 0.3); g.add(p); }); }
       BX(1.2, 0.1, 0.4, wood, -0.4, 0.42, 0.55, g); [-0.9, 0.1].forEach((x) => BX(0.08, 0.4, 0.35, dark, x, 0.2, 0.55, g));
+      if (m.rm) decorateRoom(g, m.rm, M, BX);
       if (m.champ) decorateChamp(g, m, M, BX);
       gymScene.add(g);
       // 내 짐 운동 자리 (월드 좌표)
